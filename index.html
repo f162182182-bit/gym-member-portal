@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>場館會員中心與線上預約</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; margin: 0 auto; max-width: 480px; padding: 16px; color: #222; box-sizing: border-box; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    h2, h3 { margin: 0 0 12px; font-size: 18px; }
+    .qr-box { text-align: center; padding: 12px 0; }
+    .qr-box img { width: 180px; height: 180px; border: 1px solid #eee; border-radius: 8px; }
+    .badge { display: inline-block; background: #e8f5e9; color: #2e7d32; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; }
+    .stat-row { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid #eee; }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; background: #06c755; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; margin-top: 16px; cursor: pointer; min-height: 44px; }
+    button:disabled { background: #aaa; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: #333; border: 1px solid #ccc; margin-top: 10px; }
+    .btn-cancel { background: #fff; color: #d32f2f; border: 1px solid #d32f2f; padding: 6px 12px; width: auto; font-size: 13px; margin-top: 8px; min-height: 36px; }
+    .btn-cancel.is-confirm { background: #d32f2f; color: #fff; }
+    .booking-item { border-bottom: 1px solid #eee; padding: 10px 0; }
+    .booking-item:last-child { border-bottom: none; }
+    .booking-sub { font-size: 13px; color: #555; margin-top: 4px; }
+    .hidden { display: none; }
+    /* 會員自助儲值／續約（模擬付款）樣式 */
+    .mock-banner { background: #fff8e1; color: #8d6e00; border: 1px solid #ffe082; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-bottom: 12px; line-height: 1.4; }
+    .tab-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab-btn { flex: 1; margin-top: 0; padding: 10px 8px; font-size: 14px; background: #f0f2f5; color: #444; border: 1px solid #ddd; min-height: 44px; }
+    .tab-btn.active { background: #06c755; color: #fff; border-color: #06c755; }
+    .plan-list { display: flex; flex-direction: column; gap: 8px; }
+    .plan-item { border: 1.5px solid #e0e0e0; border-radius: 10px; padding: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; min-height: 48px; box-sizing: border-box; background: #fff; }
+    .plan-item.selected { border-color: #06c755; background: #f1fbf4; }
+    .plan-title { font-size: 15px; font-weight: 600; color: #222; }
+    .plan-sub { font-size: 12px; color: #666; margin-top: 2px; }
+    .plan-price { font-size: 15px; font-weight: 700; color: #06c755; white-space: nowrap; margin-left: 8px; }
+    .summary-box { background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.6; margin-bottom: 12px; }
+    .outcome-group { display: flex; gap: 6px; margin-top: 6px; }
+    .outcome-btn { flex: 1; margin-top: 0; padding: 10px 4px; font-size: 13px; background: #f4f6f8; color: #333; border: 1px solid #d0d7de; min-height: 44px; }
+    .outcome-btn.active-success { background: #e8f5e9; color: #1b5e20; border-color: #2e7d32; }
+    .outcome-btn.active-fail { background: #ffebee; color: #b71c1c; border-color: #d32f2f; }
+    .outcome-btn.active-cancel { background: #eceff1; color: #37474f; border-color: #607d8b; }
+    .result-box { border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.6; margin-top: 8px; }
+    .result-success { background: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; }
+    .result-fail { background: #ffebee; color: #b71c1c; border: 1px solid #ef9a9a; }
+    .result-cancel { background: #eceff1; color: #37474f; border: 1px solid #cfd8dc; }
+    .result-error { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
+    .status-note { font-size: 13px; color: #555; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div id="loading" class="card">載入會員資料中...</div>
+
+  <div id="unbound" class="card hidden">
+    <h3 id="unboundTitle">尚未綁定會員資料</h3>
+    <p id="unboundGuide">請先關閉此視窗，直接在 LINE 官方帳號聊天室輸入您報名時填寫的 <strong>Email 或手機號碼</strong> 完成綁定，再重新開啟選單。</p>
+    <p id="debugMsg" style="font-size:12px; color:#d32f2f; margin-top:12px; word-break:break-all; line-height:1.5;"></p>
+  </div>
+
+  <div id="mainApp" class="hidden">
+    <!-- 1. 個人會員證與 QR Code（供櫃檯 AppSheet 掃碼核銷） -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 id="mName" style="margin:0;">-</h2>
+        <span id="mRole" class="badge">-</span>
+      </div>
+      <div class="qr-box">
+        <img id="mQr" src="" alt="會員QRCode">
+        <div style="font-size:12px; color:#666; margin-top:4px;">進場時請出示此條碼供櫃檯掃描核銷</div>
+      </div>
+      <div class="stat-row">
+        <div>剩餘點數：<strong id="mPoints" style="font-size:18px; color:#06c755;">0</strong> 點</div>
+        <div>會籍到期：<strong id="mExp">-</strong></div>
+      </div>
+    </div>
+
+    <!-- 2. 會員自助儲值與會籍續約（測試環境模擬付款） -->
+    <div class="card" id="selfServiceCard">
+      <h3>自助儲值／會籍續約</h3>
+      <div class="mock-banner">測試環境模擬付款，不會實際扣款</div>
+
+      <div id="shopLoading" class="status-note">載入測試方案中...</div>
+
+      <div id="shopDisabled" class="hidden">
+        <div id="shopDisabledMsg" class="result-box result-cancel"></div>
+        <button type="button" class="btn-secondary" onclick="loadSelfServicePlans()">重新檢查方案狀態</button>
+      </div>
+
+      <!-- 選擇方案 -->
+      <div id="shopSelect" class="hidden">
+        <div class="tab-row">
+          <button type="button" id="tabTopup" class="tab-btn active" onclick="switchShopTab('TOPUP')">點數儲值</button>
+          <button type="button" id="tabRenewal" class="tab-btn" onclick="switchShopTab('RENEWAL')">會籍續約</button>
+        </div>
+        <div id="planList" class="plan-list"></div>
+        <button type="button" id="btnToConfirm" disabled onclick="goToMockCheckout()">請先選擇方案</button>
+      </div>
+
+      <!-- 模擬結帳確認頁 -->
+      <div id="shopConfirm" class="hidden">
+        <div id="confirmSummary" class="summary-box"></div>
+        <label style="margin-top:4px;">測試模擬付款結果</label>
+        <div class="outcome-group" id="outcomeGroup">
+          <button type="button" class="outcome-btn active-success" data-outcome="SUCCESS" onclick="selectMockOutcome('SUCCESS')">模擬成功</button>
+          <button type="button" class="outcome-btn" data-outcome="FAIL" onclick="selectMockOutcome('FAIL')">模擬失敗</button>
+          <button type="button" class="outcome-btn" data-outcome="CANCEL" onclick="selectMockOutcome('CANCEL')">模擬取消</button>
+        </div>
+        <button type="button" id="btnSubmitMock" onclick="submitMockCheckout()">確認模擬結帳</button>
+        <button type="button" id="btnBackToPlans" class="btn-secondary" onclick="backToPlanSelect()">返回修改方案</button>
+      </div>
+
+      <!-- 結果／錯誤回復 -->
+      <div id="shopResult" class="hidden">
+        <div id="shopResultBox" class="result-box"></div>
+        <button type="button" id="btnResultPrimary" onclick="handleShopResultPrimary()">完成</button>
+        <button type="button" id="btnResultSecondary" class="btn-secondary hidden" onclick="backToPlanSelect()">返回方案列表</button>
+      </div>
+    </div>
+
+    <!-- 3. 線上預約表單 -->
+    <div class="card">
+      <h3>線上預約時段</h3>
+      <label>預約日期</label>
+      <input type="date" id="bDate">
+
+      <label>場地／課程項目</label>
+      <select id="bZone"></select>
+
+      <label>預約時段</label>
+      <select id="bSlot">
+        <option value="09:00-10:00">09:00-10:00</option>
+        <option value="10:00-11:00">10:00-11:00</option>
+        <option value="14:00-15:00">14:00-15:00</option>
+        <option value="18:00-19:00">18:00-19:00</option>
+        <option value="19:00-20:00">19:00-20:00</option>
+        <option value="20:00-21:00">20:00-21:00</option>
+      </select>
+
+      <div id="coachField" class="hidden">
+        <label>同行學員數（自由教練專用）</label>
+        <input type="number" id="bCompanions" value="0" min="0" max="5">
+      </div>
+
+      <div id="bookingMsg" class="hidden" style="padding:10px; border-radius:8px; font-size:14px; margin-top:12px;"></div>
+      <button type="button" id="btnSubmit" onclick="handleBooking()">確認送出預約</button>
+    </div>
+
+    <!-- 4. 我的預約紀錄 -->
+    <div class="card">
+      <h3>我的預約紀錄</h3>
+      <div id="cancelMsg" class="hidden" style="padding:10px; border-radius:8px; font-size:14px; margin-bottom:10px;"></div>
+      <div id="bookingList"></div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 【必填設定】僅放公開 LIFF ID 與 GAS 部署網址（勿放 Token 或 Secret） =====
+    const LIFF_ID = '2013432278-NEl399fV';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbw7qff3DZTe6lNaX9yeTkA2E4X8wBYslxywPy3kos6lU7YNCx8Cshan1uHAZDwJTt8/exec';
+
+    const REAUTH_KEY = 'gym_liff_reauth_tried';
+    let currentAuth = { idToken: '' };
+    let currentMember = null;
+
+    function getTaiwanTodayStr_() {
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Taipei',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(new Date());
+      } catch (_) {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+    }
+
+    function showPortalError(msg, title, showBindGuide) {
+      document.getElementById('loading').classList.add('hidden');
+      document.getElementById('mainApp').classList.add('hidden');
+      const box = document.getElementById('unbound');
+      box.classList.remove('hidden');
+
+      const titleEl = document.getElementById('unboundTitle');
+      if (titleEl && title) titleEl.textContent = title;
+
+      const guideEl = document.getElementById('unboundGuide');
+      if (guideEl) guideEl.classList.toggle('hidden', !showBindGuide);
+
+      const debugEl = document.getElementById('debugMsg');
+      if (debugEl) debugEl.textContent = msg || '';
+    }
+
+    function getDecodedExpMs_() {
+      try {
+        const decoded = liff.getDecodedIDToken();
+        return (decoded && decoded.exp) ? Number(decoded.exp) * 1000 : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+
+    function isTokenExpired_() {
+      const expMs = getDecodedExpMs_();
+      return expMs > 0 && expMs <= Date.now() + 15000;
+    }
+
+    /**
+     * 呼叫 GAS doPost JSON API
+     * 使用 text/plain 避開 GAS 不支援 CORS preflight (OPTIONS) 的限制
+     */
+    async function callGasApi_(action, extraPayload) {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), 25000);
+      try {
+        const body = Object.assign({ action: action }, extraPayload || {});
+        const response = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(body),
+          redirect: 'follow',
+          signal: controller.signal
+        });
+
+        const rawText = await response.text();
+        if (!response.ok) {
+          throw new Error(`伺服器回應異常（HTTP ${response.status}）`);
+        }
+
+        try {
+          return JSON.parse(rawText);
+        } catch (_) {
+          throw new Error('後端未回傳有效 JSON（請確認 GAS 部署權限設為「所有人」，且 doPost 已加入 API 分流）。');
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          throw new Error('連線後端逾時，請確認網路狀態後重試。');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timerId);
+      }
+    }
+
+    window.addEventListener('load', async function() {
+      const bDate = document.getElementById('bDate');
+      if (bDate) bDate.value = getTaiwanTodayStr_();
+
+      if (!/^\d+-[A-Za-z0-9_-]+$/.test(LIFF_ID)) {
+        showPortalError('尚未設定正確的 LIFF_ID（請於 index.html 貼上從 LINE Developers 複製的完整 ID）。', '設定未完成', false);
+        return;
+      }
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(GAS_API_URL)) {
+        showPortalError('尚未設定正確的 GAS_API_URL（須為 https://script.google.com/macros/s/.../exec）。', '設定未完成', false);
+        return;
+      }
+      if (typeof liff === 'undefined') {
+        showPortalError('LIFF SDK 載入失敗，請確認網路連線或稍後重試。', '載入異常', false);
+        return;
+      }
+
+      let timerId = null;
+      try {
+        await Promise.race([
+          liff.init({ liffId: LIFF_ID }),
+          new Promise((_, reject) => {
+            timerId = setTimeout(() => reject(new Error('LIFF 初始化逾時')), 10000);
+          })
+        ]);
+        clearTimeout(timerId);
+
+        if (!liff.isLoggedIn()) {
+          // 頂層 HTTPS 頁面可於 LINE App 與外部瀏覽器正常觸發 LINE Login 導轉
+          liff.login();
+          return;
+        }
+
+        const idToken = liff.getIDToken();
+        if (!idToken) {
+          showPortalError('未取得登入憑證（請確認 LIFF App 的 Scopes 已勾選 openid 與 profile）。', '登入驗證失敗', false);
+          return;
+        }
+
+        if (isTokenExpired_()) {
+          let alreadyRetried = false;
+          try { alreadyRetried = sessionStorage.getItem(REAUTH_KEY) === '1'; } catch (_) {}
+          if (!alreadyRetried) {
+            try { sessionStorage.setItem(REAUTH_KEY, '1'); } catch (_) {}
+            liff.logout();
+            liff.login();
+            return;
+          }
+          showPortalError('登入憑證已過期，請關閉視窗後重新開啟（並確認手機系統時間正確）。', '登入憑證已過期', false);
+          return;
+        }
+
+        currentAuth = { idToken: idToken };
+        await loadPortal();
+      } catch (err) {
+        if (timerId) clearTimeout(timerId);
+        showPortalError(
+          'LINE 登入初始化失敗：' + (err && err.message ? err.message : String(err)),
+          '無法完成 LINE 登入',
+          false
+        );
+      }
+    });
+
+    async function loadPortal() {
+      if (!currentAuth || !currentAuth.idToken) {
+        showPortalError('缺少有效登入憑證，請重新開啟會員中心。', '無法開啟會員中心', false);
+        return;
+      }
+
+      try {
+        const res = await callGasApi_('getMemberPortalData', { auth: currentAuth });
+        document.getElementById('loading').classList.add('hidden');
+
+        if (!res || res.status !== 'OK') {
+          const statusCode = res ? (res.code || res.status || 'UNKNOWN') : 'NO_RESPONSE';
+          const isUnbound = statusCode === 'UNBOUND' || statusCode === 'MEMBER_NOT_FOUND';
+          const errMsg = (res && res.msg) ? res.msg : `系統狀態：${statusCode}`;
+          showPortalError(errMsg, isUnbound ? '尚未綁定會員資料' : '暫時無法載入會員資料', isUnbound);
+          return;
+        }
+
+        try { sessionStorage.removeItem(REAUTH_KEY); } catch (_) {}
+
+        document.getElementById('unbound').classList.add('hidden');
+        currentMember = res.member;
+
+        document.getElementById('mainApp').classList.remove('hidden');
+        document.getElementById('mName').textContent = `${currentMember.name} (${currentMember.memberId})`;
+        document.getElementById('mRole').textContent = currentMember.role;
+        document.getElementById('mPoints').textContent = currentMember.points;
+        document.getElementById('mExp').textContent = currentMember.expDate;
+        document.getElementById('mQr').src = 'https://quickchart.io/qr?text=' + encodeURIComponent(currentMember.memberId);
+
+        const coachField = document.getElementById('coachField');
+        if (coachField) {
+          coachField.classList.toggle('hidden', currentMember.role !== '自由教練');
+        }
+
+        const zoneSelect = document.getElementById('bZone');
+        if (!zoneSelect.options.length && Array.isArray(res.zones)) {
+          zoneSelect.textContent = '';
+          res.zones.forEach(z => {
+            const opt = document.createElement('option');
+            opt.value = z.id;
+            opt.textContent = `${z.name}（扣 ${z.cost} 點／上限 ${z.maxPax} 人）`;
+            zoneSelect.appendChild(opt);
+          });
+        }
+
+        renderBookings(Array.isArray(res.bookings) ? res.bookings : []);
+        if (!shopInitialized) {
+          shopInitialized = true;
+          loadSelfServicePlans();
+        }
+      } catch (err) {
+        showPortalError(
+          '後端讀取錯誤：' + (err && err.message ? err.message : String(err)),
+          '連線異常',
+          false
+        );
+      }
+    }
+
+    function renderBookings(list) {
+      const box = document.getElementById('bookingList');
+      box.textContent = '';
+
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.style.color = '#888';
+        empty.style.fontSize = '14px';
+        empty.textContent = '尚無預約紀錄';
+        box.appendChild(empty);
+        return;
+      }
+
+      list.forEach(b => {
+        const item = document.createElement('div');
+        item.className = 'booking-item';
+
+        const header = document.createElement('div');
+        const strongSlot = document.createElement('strong');
+        strongSlot.textContent = `${b.date} ${b.timeSlot}`;
+        header.appendChild(strongSlot);
+        header.appendChild(document.createTextNode(`｜${b.zoneName}`));
+
+        const sub = document.createElement('div');
+        sub.className = 'booking-sub';
+        sub.appendChild(document.createTextNode('狀態：'));
+        const strongStatus = document.createElement('strong');
+        strongStatus.textContent = b.status;
+        sub.appendChild(strongStatus);
+        if (Number(b.companions) > 0) {
+          sub.appendChild(document.createTextNode(`（含同行學員 ${b.companions} 人）`));
+        }
+
+        item.appendChild(header);
+        item.appendChild(sub);
+
+        if (b.status === '已預約') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-cancel';
+          btn.dataset.step = 'init';
+          btn.textContent = '取消預約';
+          btn.addEventListener('click', () => handleCancel(btn, b.bookingId));
+          item.appendChild(btn);
+        }
+
+        box.appendChild(item);
+      });
+    }
+
+    function showCancelMsg(text, isSuccess) {
+      const msgBox = document.getElementById('cancelMsg');
+      msgBox.textContent = text;
+      msgBox.style.background = isSuccess ? '#e8f5e9' : '#ffebee';
+      msgBox.style.color = isSuccess ? '#2e7d32' : '#c62828';
+      msgBox.classList.remove('hidden');
+      setTimeout(() => msgBox.classList.add('hidden'), 4000);
+    }
+
+    function resetCancelBtn_(btn) {
+      btn.disabled = false;
+      btn.dataset.step = 'init';
+      btn.textContent = '取消預約';
+      btn.classList.remove('is-confirm');
+    }
+
+    async function handleCancel(btn, bookingId) {
+      // 第一段點擊：切換為確認狀態（避免行動端瀏覽器封鎖原生 confirm 視窗）
+      if (btn.dataset.step !== 'confirm') {
+        btn.dataset.step = 'confirm';
+        btn.textContent = '確定取消？（再點一次確認）';
+        btn.classList.add('is-confirm');
+        setTimeout(() => {
+          if (btn.isConnected && btn.dataset.step === 'confirm' && !btn.disabled) {
+            resetCancelBtn_(btn);
+          }
+        }, 4000);
+        return;
+      }
+
+      if (isTokenExpired_()) {
+        showCancelMsg('登入憑證已過期，請關閉視窗後重新開啟會員中心再操作。', false);
+        resetCancelBtn_(btn);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '取消處理中...';
+
+      try {
+        const res = await callGasApi_('cancelWebBooking', {
+          bookingId: bookingId,
+          auth: currentAuth
+        });
+        if (!res) {
+          showCancelMsg('後端未回傳取消結果，請稍後再試。', false);
+          resetCancelBtn_(btn);
+          return;
+        }
+        showCancelMsg(res.msg, res.ok);
+        if (res.ok) {
+          await loadPortal();
+        } else {
+          resetCancelBtn_(btn);
+        }
+      } catch (err) {
+        showCancelMsg('取消發生錯誤：' + (err && err.message ? err.message : String(err)), false);
+        resetCancelBtn_(btn);
+      }
+    }
+
+    function showBookingMsg(text, isSuccess) {
+      const msgBox = document.getElementById('bookingMsg');
+      msgBox.textContent = text;
+      msgBox.style.background = isSuccess ? '#e8f5e9' : '#ffebee';
+      msgBox.style.color = isSuccess ? '#2e7d32' : '#c62828';
+      msgBox.classList.remove('hidden');
+      if (isSuccess) {
+        setTimeout(() => msgBox.classList.add('hidden'), 4000);
+      }
+    }
+
+    async function handleBooking() {
+      const btn = document.getElementById('btnSubmit');
+      const dateVal = document.getElementById('bDate').value;
+      const zoneVal = document.getElementById('bZone').value;
+      const slotVal = document.getElementById('bSlot').value;
+
+      if (!currentMember || !currentMember.memberId) {
+        showBookingMsg('尚未讀取到會員資料，請重新點開 LINE 會員中心。', false);
+        return;
+      }
+      if (isTokenExpired_()) {
+        showBookingMsg('登入憑證已過期，請關閉視窗後重新開啟會員中心再送出預約。', false);
+        return;
+      }
+      if (!dateVal || !zoneVal || !slotVal) {
+        showBookingMsg('請確認預約日期、場地／課程項目與時段皆已選擇。', false);
+        return;
+      }
+
+      const companions = currentMember.role === '自由教練'
+        ? Number(document.getElementById('bCompanions').value || 0)
+        : 0;
+      if (currentMember.role === '自由教練' && (!Number.isInteger(companions) || companions < 0 || companions > 5)) {
+        showBookingMsg('同行學員人數須為 0 到 5 的整數。', false);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '預約送出中...';
+      document.getElementById('bookingMsg').classList.add('hidden');
+
+      // 不送出前端 memberId，後端統一依 payload.auth 驗簽後的身分寫入
+      const payload = {
+        auth: currentAuth,
+        date: dateVal,
+        zoneId: zoneVal,
+        timeSlot: slotVal,
+        companions: companions
+      };
+
+      try {
+        const res = await callGasApi_('submitWebBooking', { payload: payload });
+        btn.disabled = false;
+        btn.textContent = '確認送出預約';
+        if (!res) {
+          showBookingMsg('後端未回傳結果，請檢查 Apps Script 執行項目。', false);
+          return;
+        }
+        showBookingMsg(res.msg, res.ok);
+        if (res.ok) await loadPortal();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '確認送出預約';
+        showBookingMsg('預約發生錯誤：' + (err && err.message ? err.message : String(err)), false);
+      }
+    }
+
+    // ===== 會員自助儲值／續約（測試環境模擬付款）狀態機 =====
+    let shopInitialized = false;
+    let shopPlans = { topupPlans: [], renewalPlans: [] };
+    let shopActiveTab = 'TOPUP';
+    let selectedPlan = null;
+    let selectedMockOutcome = 'SUCCESS';
+    let currentIdempotencyKey = '';
+    let shopLastState = 'SELECT';
+    let shopSubmitting = false;
+
+    function generateIdempotencyKey_() {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return 'idem_' + crypto.randomUUID().replace(/-/g, '');
+      }
+      return 'idem_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+    }
+
+    function setShopView_(viewId) {
+      ['shopLoading', 'shopDisabled', 'shopSelect', 'shopConfirm', 'shopResult'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== viewId);
+      });
+    }
+
+    async function loadSelfServicePlans() {
+      if (!currentAuth || !currentAuth.idToken) {
+        shopLastState = 'DISABLED';
+        document.getElementById('shopDisabledMsg').textContent = '尚未取得有效的登入驗證資訊，請重新由 LINE 開啟會員中心。';
+        setShopView_('shopDisabled');
+        return;
+      }
+      setShopView_('shopLoading');
+
+      try {
+        const res = await callGasApi_('getSelfServicePlans', { auth: currentAuth });
+        if (!res) {
+          shopLastState = 'DISABLED';
+          document.getElementById('shopDisabledMsg').textContent = '目前無法使用自助儲值／續約功能。';
+          setShopView_('shopDisabled');
+          return;
+        }
+        if (!res.ok) {
+          shopLastState = 'DISABLED';
+          document.getElementById('shopDisabledMsg').textContent = res.msg || '方案驗證失敗，請稍後再試。';
+          setShopView_('shopDisabled');
+          return;
+        }
+        if (!res.data || !res.data.mockModeEnabled) {
+          shopLastState = 'DISABLED';
+          document.getElementById('shopDisabledMsg').textContent = res.msg || '目前未開啟測試模擬付款模式。';
+          setShopView_('shopDisabled');
+          return;
+        }
+
+        shopPlans.topupPlans = Array.isArray(res.data.topupPlans) ? res.data.topupPlans : [];
+        shopPlans.renewalPlans = Array.isArray(res.data.renewalPlans) ? res.data.renewalPlans : [];
+        selectedPlan = null;
+        renderShopPlans();
+        setShopView_('shopSelect');
+      } catch (err) {
+        shopLastState = 'DISABLED';
+        document.getElementById('shopDisabledMsg').textContent =
+          '載入方案失敗：' + (err && err.message ? err.message : '網路或伺服器異常');
+        setShopView_('shopDisabled');
+      }
+    }
+
+    function switchShopTab(tab) {
+      if (shopSubmitting) return;
+      shopActiveTab = tab === 'RENEWAL' ? 'RENEWAL' : 'TOPUP';
+      selectedPlan = null;
+      document.getElementById('tabTopup').classList.toggle('active', shopActiveTab === 'TOPUP');
+      document.getElementById('tabRenewal').classList.toggle('active', shopActiveTab === 'RENEWAL');
+      renderShopPlans();
+    }
+
+    function renderShopPlans() {
+      const list = shopActiveTab === 'TOPUP' ? shopPlans.topupPlans : shopPlans.renewalPlans;
+      const box = document.getElementById('planList');
+      box.textContent = '';
+
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'status-note';
+        empty.textContent = '目前無可用測試方案。';
+        box.appendChild(empty);
+      } else {
+        list.forEach(plan => {
+          const item = document.createElement('div');
+          item.className = 'plan-item' + (selectedPlan && selectedPlan.code === plan.code ? ' selected' : '');
+          item.setAttribute('role', 'button');
+          item.setAttribute('tabindex', '0');
+
+          const info = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'plan-title';
+          title.textContent = plan.name;
+
+          const sub = document.createElement('div');
+          sub.className = 'plan-sub';
+          sub.textContent = plan.type === 'TOPUP'
+            ? '加值 +' + plan.points + ' 點（純儲值，不異動會籍到期日）'
+            : '延長 +' + plan.months + ' 個月（未到期順延／過期自今日起算）';
+
+          info.appendChild(title);
+          info.appendChild(sub);
+
+          const price = document.createElement('div');
+          price.className = 'plan-price';
+          price.textContent = '$' + Number(plan.price).toLocaleString('zh-TW');
+
+          item.appendChild(info);
+          item.appendChild(price);
+
+          const choose = () => {
+            if (shopSubmitting) return;
+            selectedPlan = plan;
+            renderShopPlans();
+          };
+          item.addEventListener('click', choose);
+          item.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              choose();
+            }
+          });
+          box.appendChild(item);
+        });
+      }
+
+      const btn = document.getElementById('btnToConfirm');
+      if (selectedPlan) {
+        btn.disabled = false;
+        btn.textContent = '前往模擬結帳（' + selectedPlan.name + '）';
+      } else {
+        btn.disabled = true;
+        btn.textContent = '請先選擇方案';
+      }
+    }
+
+    function goToMockCheckout() {
+      if (!selectedPlan || shopSubmitting) return;
+      currentIdempotencyKey = generateIdempotencyKey_();
+      selectedMockOutcome = 'SUCCESS';
+      updateOutcomeButtons_();
+      renderConfirmSummary_();
+      setShopSubmittingState_(false);
+      setShopView_('shopConfirm');
+    }
+
+    function renderConfirmSummary_() {
+      const box = document.getElementById('confirmSummary');
+      box.textContent = '';
+
+      const lines = [
+        '方案：' + selectedPlan.name,
+        selectedPlan.type === 'TOPUP'
+          ? '內容：儲值 +' + selectedPlan.points + ' 點（會籍到期日不變）'
+          : '內容：會籍續約 +' + selectedPlan.months + ' 個月（點數變動 0）',
+        '模擬金額：$' + Number(selectedPlan.price).toLocaleString('zh-TW') + '（不會實際扣款）'
+      ];
+      lines.forEach(text => {
+        const div = document.createElement('div');
+        div.textContent = text;
+        box.appendChild(div);
+      });
+    }
+
+    function selectMockOutcome(outcome) {
+      if (shopSubmitting) return;
+      selectedMockOutcome = ['SUCCESS', 'FAIL', 'CANCEL'].includes(outcome) ? outcome : 'SUCCESS';
+      updateOutcomeButtons_();
+    }
+
+    function updateOutcomeButtons_() {
+      document.querySelectorAll('#outcomeGroup .outcome-btn').forEach(btn => {
+        const val = btn.getAttribute('data-outcome');
+        btn.classList.remove('active-success', 'active-fail', 'active-cancel');
+        if (val === selectedMockOutcome) {
+          if (val === 'SUCCESS') btn.classList.add('active-success');
+          else if (val === 'FAIL') btn.classList.add('active-fail');
+          else btn.classList.add('active-cancel');
+        }
+      });
+    }
+
+    function setShopSubmittingState_(isBusy) {
+      shopSubmitting = isBusy;
+      const submitBtn = document.getElementById('btnSubmitMock');
+      const backBtn = document.getElementById('btnBackToPlans');
+      const resultPrimaryBtn = document.getElementById('btnResultPrimary');
+      const resultSecondaryBtn = document.getElementById('btnResultSecondary');
+      submitBtn.disabled = isBusy;
+      backBtn.disabled = isBusy;
+      if (resultPrimaryBtn) {
+        resultPrimaryBtn.disabled = isBusy;
+        if (isBusy && shopLastState === 'ERROR_RETRY') {
+          resultPrimaryBtn.textContent = '重試送出中，請勿關閉視窗...';
+        }
+      }
+      if (resultSecondaryBtn) {
+        resultSecondaryBtn.disabled = isBusy;
+      }
+      submitBtn.textContent = isBusy ? '處理中，請勿關閉視窗...' : '確認模擬結帳';
+      document.querySelectorAll('#outcomeGroup .outcome-btn').forEach(btn => {
+        btn.disabled = isBusy;
+      });
+    }
+
+    function backToPlanSelect() {
+      if (shopSubmitting) return;
+      currentIdempotencyKey = '';
+      renderShopPlans();
+      setShopView_('shopSelect');
+    }
+
+    async function submitMockCheckout() {
+      if (shopSubmitting || !selectedPlan || !currentAuth || !currentAuth.idToken) return;
+      if (isTokenExpired_()) {
+        showShopResult_('ERROR_FATAL', '登入憑證已過期，尚未送出交易，請關閉視窗後重新開啟會員中心。', []);
+        return;
+      }
+      if (!currentIdempotencyKey) {
+        currentIdempotencyKey = generateIdempotencyKey_();
+      }
+
+      setShopSubmittingState_(true);
+
+      // 僅傳送驗證物件、方案代碼、模擬結果與冪等識別碼（不傳金額／點數／月數）
+      const reqPayload = {
+        auth: currentAuth,
+        planCode: selectedPlan.code,
+        mockOutcome: selectedMockOutcome,
+        idempotencyKey: currentIdempotencyKey
+      };
+
+      try {
+        const res = await callGasApi_('processMockPurchase', { payload: reqPayload });
+        setShopSubmittingState_(false);
+
+        if (!res) {
+          showShopResult_('ERROR_RETRY', '後端未回傳結果，請點擊下方重試（保留原請求防止重複入帳）。', []);
+          return;
+        }
+        if (!res.ok) {
+          const canRetrySameKey = res.code === 'LOCK_TIMEOUT_BUSY' || res.code === 'INTERNAL_ERROR';
+          if (!canRetrySameKey) {
+            currentIdempotencyKey = '';
+          }
+          showShopResult_(
+            canRetrySameKey ? 'ERROR_RETRY' : 'ERROR_FATAL',
+            res.msg || '交易處理失敗。',
+            []
+          );
+          return;
+        }
+
+        const d = res.data || {};
+        if (d.status === 'SUCCESS') {
+          currentIdempotencyKey = '';
+          const pointsText = (d.newPointsBalance !== undefined && d.newPointsBalance !== null) ? d.newPointsBalance : '-';
+          const details = [
+            '交易編號：' + (d.recordId || '-'),
+            '方案：' + (d.planName || selectedPlan.name),
+            selectedPlan.type === 'TOPUP'
+              ? '目前剩餘點數：' + pointsText + ' 點'
+              : '新會籍到期日：' + (d.newExpiryDate || '-'),
+            '交易時間：' + (d.processedAt || '-')
+          ];
+          if (d.duplicate) {
+            details.unshift('提醒：偵測到重複送出，系統已自動防重複入帳。');
+          }
+          showShopResult_('SUCCESS', res.msg || '模擬交易完成。', details);
+          await loadPortal();
+        } else if (d.status === 'FAIL') {
+          currentIdempotencyKey = '';
+          showShopResult_('FAIL', res.msg || '模擬付款失敗。', []);
+        } else {
+          currentIdempotencyKey = '';
+          showShopResult_('CANCEL', res.msg || '已取消模擬付款。', []);
+        }
+      } catch (err) {
+        setShopSubmittingState_(false);
+        showShopResult_(
+          'ERROR_RETRY',
+          '連線或伺服器異常：' + (err && err.message ? err.message : '未知錯誤') + '（重試將沿用原請求識別碼防止重複入帳）',
+          []
+        );
+      }
+    }
+
+    function showShopResult_(state, message, detailLines) {
+      shopLastState = state;
+      const box = document.getElementById('shopResultBox');
+      box.textContent = '';
+      box.className = 'result-box';
+
+      if (state === 'SUCCESS') box.classList.add('result-success');
+      else if (state === 'FAIL') box.classList.add('result-fail');
+      else if (state === 'CANCEL') box.classList.add('result-cancel');
+      else box.classList.add('result-error');
+
+      const msgEl = document.createElement('div');
+      msgEl.style.fontWeight = '600';
+      msgEl.textContent = message;
+      box.appendChild(msgEl);
+
+      (detailLines || []).forEach(line => {
+        const div = document.createElement('div');
+        div.style.marginTop = '4px';
+        div.textContent = line;
+        box.appendChild(div);
+      });
+
+      const primaryBtn = document.getElementById('btnResultPrimary');
+      const secondaryBtn = document.getElementById('btnResultSecondary');
+      primaryBtn.disabled = false;
+      secondaryBtn.disabled = false;
+
+      if (state === 'ERROR_RETRY') {
+        const warnEl = document.createElement('div');
+        warnEl.style.marginTop = '6px';
+        warnEl.style.fontSize = '13px';
+        warnEl.textContent = '若放棄重試改返回方案列表，請先確認上方點數與會籍到期日，避免重複下單。';
+        box.appendChild(warnEl);
+        primaryBtn.textContent = '以原請求重試';
+        secondaryBtn.classList.remove('hidden');
+      } else if (state === 'FAIL') {
+        primaryBtn.textContent = '重新模擬結帳';
+        secondaryBtn.classList.remove('hidden');
+      } else if (state === 'CANCEL') {
+        primaryBtn.textContent = '返回方案列表';
+        secondaryBtn.classList.add('hidden');
+      } else if (state === 'SUCCESS') {
+        primaryBtn.textContent = '完成並返回方案列表';
+        secondaryBtn.classList.add('hidden');
+      } else {
+        primaryBtn.textContent = '返回方案列表';
+        secondaryBtn.classList.add('hidden');
+      }
+
+      setShopView_('shopResult');
+    }
+
+    function handleShopResultPrimary() {
+      if (shopSubmitting) return;
+      if (shopLastState === 'ERROR_RETRY') {
+        // 直接以原 selectedPlan、selectedMockOutcome 與 currentIdempotencyKey 原樣重送
+        submitMockCheckout();
+      } else if (shopLastState === 'FAIL') {
+        currentIdempotencyKey = generateIdempotencyKey_();
+        setShopSubmittingState_(false);
+        setShopView_('shopConfirm');
+      } else {
+        backToPlanSelect();
+      }
+    }
+  </script>
+</body>
+</html>
