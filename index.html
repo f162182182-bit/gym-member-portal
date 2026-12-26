@@ -5,8 +5,49 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>場館會員中心與線上預約</title>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<style>
-/* 統一盒模型，避免內距與邊框撐寬版面 */
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; margin: 0 auto; max-width: 480px; padding: 16px; color: #222; box-sizing: border-box; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    h2, h3 { margin: 0 0 12px; font-size: 18px; }
+    .qr-box { text-align: center; padding: 12px 0; }
+    .qr-box img { width: 180px; height: 180px; border: 1px solid #eee; border-radius: 8px; }
+    .badge { display: inline-block; background: #e8f5e9; color: #2e7d32; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; }
+    .stat-row { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid #eee; }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; background: #06c755; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; margin-top: 16px; cursor: pointer; min-height: 44px; }
+    button:disabled { background: #aaa; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: #333; border: 1px solid #ccc; margin-top: 10px; }
+    .btn-cancel { background: #fff; color: #d32f2f; border: 1px solid #d32f2f; padding: 6px 12px; width: auto; font-size: 13px; margin-top: 8px; min-height: 36px; }
+    .btn-cancel.is-confirm { background: #d32f2f; color: #fff; }
+    .booking-item { border-bottom: 1px solid #eee; padding: 10px 0; }
+    .booking-item:last-child { border-bottom: none; }
+    .booking-sub { font-size: 13px; color: #555; margin-top: 4px; }
+    .hidden { display: none; }
+    /* 會員自助儲值／續約（模擬付款）樣式 */
+    .mock-banner { background: #fff8e1; color: #8d6e00; border: 1px solid #ffe082; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-bottom: 12px; line-height: 1.4; }
+    .tab-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab-btn { flex: 1; margin-top: 0; padding: 10px 8px; font-size: 14px; background: #f0f2f5; color: #444; border: 1px solid #ddd; min-height: 44px; }
+    .tab-btn.active { background: #06c755; color: #fff; border-color: #06c755; }
+    .plan-list { display: flex; flex-direction: column; gap: 8px; }
+    .plan-item { border: 1.5px solid #e0e0e0; border-radius: 10px; padding: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; min-height: 48px; box-sizing: border-box; background: #fff; }
+    .plan-item.selected { border-color: #06c755; background: #f1fbf4; }
+    .plan-title { font-size: 15px; font-weight: 600; color: #222; }
+    .plan-sub { font-size: 12px; color: #666; margin-top: 2px; }
+    .plan-price { font-size: 15px; font-weight: 700; color: #06c755; white-space: nowrap; margin-left: 8px; }
+    .summary-box { background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.6; margin-bottom: 12px; }
+    .outcome-group { display: flex; gap: 6px; margin-top: 6px; }
+    .outcome-btn { flex: 1; margin-top: 0; padding: 10px 4px; font-size: 13px; background: #f4f6f8; color: #333; border: 1px solid #d0d7de; min-height: 44px; }
+    .outcome-btn.active-success { background: #e8f5e9; color: #1b5e20; border-color: #2e7d32; }
+    .outcome-btn.active-fail { background: #ffebee; color: #b71c1c; border-color: #d32f2f; }
+    .outcome-btn.active-cancel { background: #eceff1; color: #37474f; border-color: #607d8b; }
+    .result-box { border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.6; margin-top: 8px; }
+    .result-success { background: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; }
+    .result-fail { background: #ffebee; color: #b71c1c; border: 1px solid #ef9a9a; }
+    .result-cancel { background: #eceff1; color: #37474f; border: 1px solid #cfd8dc; }
+    .result-error { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
+    .status-note { font-size: 13px; color: #555; line-height: 1.5; }
+    /* 統一盒模型，避免內距與邊框撐寬版面 */
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -47,7 +88,7 @@
 
 /* 修正 iOS 日期文字預設置中與清空時高度塌陷 */
 .card .date-wrap #bDate::-webkit-date-and-time-value {
-  text-align: center;
+  text-align: left;
   min-height: 1.4em;
   margin: 0;
 }
@@ -57,7 +98,7 @@
   border-color: #22c55e;
   box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.18);
 }
-</style>
+  </style>
 </head>
 <body>
   <div id="loading" class="card">載入會員資料中...</div>
@@ -132,9 +173,7 @@
     <div class="card">
       <h3>線上預約時段</h3>
       <label>預約日期</label>
-      <div class="date-wrap">
-        <input type="date" id="bDate">
-      </div>
+      <input type="date" id="bDate">
 
       <label>場地／課程項目</label>
       <select id="bZone"></select>
