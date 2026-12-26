@@ -484,7 +484,7 @@
     </div>
 
     <!-- 2. 會員自助儲值與會籍續約（測試環境模擬付款） -->
-    <div class="card" id="selfServiceCard">
+    <div class="card hidden" id="selfServiceCard">
       <h3>自助儲值／會籍續約</h3>
       <div class="mock-banner">測試環境模擬付款，不會實際扣款</div>
 
@@ -982,9 +982,13 @@
     }
 
     async function loadSelfServicePlans() {
+      const card = document.getElementById('selfServiceCard');
+      const disabledMsgEl = document.getElementById('shopDisabledMsg');
+      if (card) card.classList.add('hidden');
+      if (disabledMsgEl) disabledMsgEl.textContent = '';
+
       if (!currentAuth || !currentAuth.idToken) {
         shopLastState = 'DISABLED';
-        document.getElementById('shopDisabledMsg').textContent = '尚未取得有效的登入驗證資訊，請重新由 LINE 開啟會員中心。';
         setShopView_('shopDisabled');
         return;
       }
@@ -992,21 +996,17 @@
 
       try {
         const res = await callGasApi_('getSelfServicePlans', { auth: currentAuth });
-        if (!res) {
+        const isMockEnabled = Boolean(
+          res &&
+          res.ok === true &&
+          res.code !== 'MOCK_MODE_DISABLED' &&
+          res.data &&
+          res.data.mockModeEnabled === true
+        );
+        if (!isMockEnabled) {
           shopLastState = 'DISABLED';
-          document.getElementById('shopDisabledMsg').textContent = '目前無法使用自助儲值／續約功能。';
-          setShopView_('shopDisabled');
-          return;
-        }
-        if (!res.ok) {
-          shopLastState = 'DISABLED';
-          document.getElementById('shopDisabledMsg').textContent = res.msg || '方案驗證失敗，請稍後再試。';
-          setShopView_('shopDisabled');
-          return;
-        }
-        if (!res.data || !res.data.mockModeEnabled) {
-          shopLastState = 'DISABLED';
-          document.getElementById('shopDisabledMsg').textContent = res.msg || '目前未開啟測試模擬付款模式。';
+          if (card) card.classList.add('hidden');
+          if (disabledMsgEl) disabledMsgEl.textContent = '';
           setShopView_('shopDisabled');
           return;
         }
@@ -1016,10 +1016,11 @@
         selectedPlan = null;
         renderShopPlans();
         setShopView_('shopSelect');
-      } catch (err) {
+        if (card) card.classList.remove('hidden');
+      } catch (_) {
         shopLastState = 'DISABLED';
-        document.getElementById('shopDisabledMsg').textContent =
-          '載入方案失敗：' + (err && err.message ? err.message : '網路或伺服器異常');
+        if (card) card.classList.add('hidden');
+        if (disabledMsgEl) disabledMsgEl.textContent = '';
         setShopView_('shopDisabled');
       }
     }
