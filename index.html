@@ -389,6 +389,68 @@
       line-height: 1.5;
     }
 
+    /* 直接覆蓋 #bDate 與 input[type="date"]（不論是否有包 .date-wrap） */
+    #bDate,
+    input[type="date"] {
+      display: -webkit-flex;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      height: 44px;
+      min-height: 44px;
+      margin: 0 !important;
+      padding: 0 12px;
+      box-sizing: border-box !important;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      background-color: #efefef;
+      color: #111;
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1.4;
+      text-align: center;
+      -webkit-appearance: none;
+      appearance: none;
+      overflow: hidden;
+    }
+
+    #bDate::-webkit-date-and-time-value,
+    input[type="date"]::-webkit-date-and-time-value {
+      display: block;
+      width: 100%;
+      min-height: 1.4em;
+      margin: 0;
+      padding: 0;
+      text-align: center;
+    }
+
+    #bDate::-webkit-datetime-edit,
+    input[type="date"]::-webkit-datetime-edit {
+      padding: 0;
+    }
+
+    #bDate:focus {
+      outline: none;
+      border-color: #06c755;
+      box-shadow: 0 0 0 2px rgba(6, 199, 85, 0.18);
+    }
+
+    /* 若 HTML 已有包 .date-wrap，改由外層負責邊框與底色，避免雙層外框 */
+    .card .date-wrap #bDate {
+      height: 42px;
+      min-height: 42px;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background-color: transparent !important;
+    }
+
+    .card .date-wrap #bDate:focus {
+      box-shadow: none;
+    }
+
     /* 7. 隱藏控制放最後並加 !important，避免被 display: flex 等規則覆蓋 */
     .hidden {
       display: none !important;
